@@ -1,0 +1,148 @@
+-- HackerAI Security Testing Suite for Roblox
+-- Bu script, oyununuzdaki istemci tarafı güvenlik açıklarını test etmek için tasarlanmıştır.
+
+local player = game.Players.LocalPlayer
+local mouse = player:GetMouse()
+local runService = game:GetService("RunService")
+
+-- GUI Oluşturma
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SecurityTestGui"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+screenGui.ResetOnSpawn = false
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 200, 0, 300)
+mainFrame.Position = UDim2.new(0.05, 0, 0.4, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+mainFrame.BorderSizePixel = 2
+mainFrame.Active = true
+mainFrame.Draggable = true -- Klasik sürükleme
+mainFrame.Parent = screenGui
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Text = "HackerAI Tester"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+title.Parent = mainFrame
+
+-- Değişkenler
+local states = {
+    Speed = false,
+    Jump = false,
+    Noclip = false,
+    Fly = false,
+    God = false
+}
+
+-- Buton Oluşturucu Fonksiyon
+local function createButton(name, pos, callback)
+    local btn = Instance.new("TextButton")
+    btn.Name = name
+    btn.Size = UDim2.new(0.9, 0, 0, 35)
+    btn.Position = UDim2.new(0.05, 0, 0, pos)
+    btn.Text = name
+    btn.BackgroundColor3 = Color3.fromRGB(70, 70, 70)
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Parent = mainFrame
+    btn.MouseButton1Click:Connect(function()
+        states[name] = not states[name]
+        btn.BackgroundColor3 = states[name] and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(70, 70, 70)
+        callback(states[name])
+    end)
+    return btn
+end
+
+-- 1. Hız (Speed)
+createButton("Speed", 40, function(state)
+    local char = player.Character
+    if char and char:FindFirstChild("Humanoid") then
+        char.Humanoid.WalkSpeed = state and 100 or 16
+    end
+end)
+
+-- 2. Zıplama (Jump)
+createButton("Jump", 80, function(state)
+    local char = player.Character
+    if char and char:FindFirstChild("Humanoid") then
+        char.Humanoid.JumpPower = state and 200 or 50
+        char.Humanoid.UseJumpPower = true
+    end
+end)
+
+-- 3. Noclip (Duvarlardan Geçme)
+runService.Stepped:Connect(function()
+    if states.Noclip then
+        if player.Character then
+            for _, part in pairs(player.Character:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                end
+            end
+        end
+    end
+end)
+createButton("Noclip", 120, function() end)
+
+-- 4. Uçma (Fly)
+local flyBV, flyBG
+createButton("Fly", 160, function(state)
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    if state then
+        flyBV = Instance.new("BodyVelocity")
+        flyBV.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        flyBV.Velocity = Vector3.new(0, 0, 0)
+        flyBV.Parent = root
+        
+        flyBG = Instance.new("BodyGyro")
+        flyBG.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+        flyBG.CFrame = root.CFrame
+        flyBG.Parent = root
+        
+        task.spawn(function()
+            while states.Fly do
+                flyBV.Velocity = workspace.CurrentCamera.CFrame.LookVector * 100
+                flyBG.CFrame = workspace.CurrentCamera.CFrame
+                task.wait()
+            end
+            flyBV:Destroy()
+            flyBG:Destroy()
+        end)
+    end
+end)
+
+-- 5. Ölmeme (God Mode - Client Side PoC)
+createButton("God", 200, function(state)
+    local char = player.Character
+    local hum = char and char:FindFirstChild("Humanoid")
+    if state and hum then
+        -- Client taraflı ölmeme denemesi (LocalScript ile bağlantıyı kesme)
+        local scriptClone = char:FindFirstChild("Health")
+        if scriptClone then scriptClone:Destroy() end
+        hum.MaxHealth = math.huge
+        hum.Health = math.huge
+    end
+end)
+
+-- 6. Işınlanma (Teleport - Mouse Click)
+createButton("TP Click", 240, function(state)
+    if state then
+        local connection
+        connection = mouse.Button1Down:Connect(function()
+            if states["TP Click"] then
+                local char = player.Character
+                if char and char:FindFirstChild("HumanoidRootPart") then
+                    char.HumanoidRootPart.CFrame = CFrame.new(mouse.Hit.p) + Vector3.new(0, 3, 0)
+                end
+            else
+                connection:Disconnect()
+            end
+        end)
+    end
+end)
+
+print("HackerAI Security Testing Script Loaded.")
